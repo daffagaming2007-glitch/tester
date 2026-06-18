@@ -1,10 +1,21 @@
-import { NextResponse } from 'next/server'
-import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
-// Simple in-memory store for rate limiting
-// Note: In a serverless environment (like Vercel), this map might be reset frequently.
-// For a VPS/Node.js server, this works effectively as a per-process cache.
+// In-memory store for rate limiting with active cleanup to prevent memory leaks.
 const rateLimit = new Map<string, { count: number; startTime: number }>();
+let lastCleanupTime = Date.now();
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // Cleanup every 5 minutes
+
+function pruneExpiredLimits() {
+  const now = Date.now();
+  const windowMs = 60 * 1000;
+  for (const [ip, data] of rateLimit.entries()) {
+    if (now - data.startTime > windowMs) {
+      rateLimit.delete(ip);
+    }
+  }
+  lastCleanupTime = now;
+}
 
 export function proxy(request: NextRequest) {
   // Only apply rate limiting to /api routes
@@ -12,25 +23,29 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Identify user by IP
-  // Use headers for more reliable detection in various environments
+  // Lazy cleanup to avoid memory leak from accumulated IPs
+  if (Date.now() - lastCleanupTime > CLEANUP_INTERVAL_MS) {
+    pruneExpiredLimits();
+  }
+
+  // Identify user by IP (handles proxies like Cloudflare/Vercel/Nginx)
   let ip = request.headers.get('x-forwarded-for')?.split(',')[0] ?? '127.0.0.1';
-  
   if (ip === '::1') ip = '127.0.0.1';
 
   const limit = 150; // Requests per window
   const windowMs = 60 * 1000; // 1 minute window
+  const now = Date.now();
 
   if (!rateLimit.has(ip)) {
-    rateLimit.set(ip, { count: 0, startTime: Date.now() });
+    rateLimit.set(ip, { count: 0, startTime: now });
   }
 
   const data = rateLimit.get(ip)!;
-  
+
   // Reset window if time passed
-  if (Date.now() - data.startTime > windowMs) {
+  if (now - data.startTime > windowMs) {
     data.count = 0;
-    data.startTime = Date.now();
+    data.startTime = now;
   }
 
   data.count++;
@@ -53,4 +68,4 @@ export function proxy(request: NextRequest) {
 // Configure which paths the proxy runs on
 export const config = {
   matcher: '/api/:path*',
-}
+};

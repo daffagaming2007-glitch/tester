@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { Play } from "lucide-react";
 import { optimizeCover } from "@/lib/image-utils";
 
@@ -50,12 +51,14 @@ export function UnifiedMediaCard({
     >
       {/* Visual Container */}
       <div className="aspect-[2/3] relative overflow-hidden rounded-xl bg-muted/20">
-        <img
+        <Image
           src={optimizeCover(cover)}
           alt={title}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+          fill
+          sizes="(max-width: 768px) 30vw, (max-width: 1200px) 20vw, 15vw"
+          className="object-cover transition-transform duration-500 group-hover:scale-110"
           loading="lazy"
-          referrerPolicy="no-referrer"
+          unoptimized
         />
 
         {/* Gradient Overlay */}
